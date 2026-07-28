@@ -58,7 +58,7 @@ except ImportError:  # Running outside Home Assistant for tests
     from typing import Any as AddEntitiesCallback  # type: ignore
 
 from .const import DOMAIN
-from .coordinator import build_definition_key
+from .coordinator import build_definition_key, coordinator_is_available, coordinator_key_is_available
 from .registers_loader import async_get_registers_module
 
 _LOGGER = logging.getLogger(__name__)
@@ -212,6 +212,11 @@ class PlumEcoventClimate(ClimateEntity):
         self._attr_current_humidity = None
         self._attr_target_humidity = None
         self._attr_fan_mode = None
+        self._required_availability_keys = [
+            build_definition_key(self._day_def),
+            build_definition_key(self._night_def),
+            build_definition_key(self._current_temp_def),
+        ]
 
         supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
         if self._can_set_humidity:
@@ -286,6 +291,12 @@ class PlumEcoventClimate(ClimateEntity):
             if boost_mode is not None:
                 self._attr_preset_mode = PRESET_BOOST if int(boost_mode) > 0 else PRESET_NONE
 
+    @property
+    def available(self):
+        if not coordinator_is_available(self._coordinator):
+            return False
+        return all(coordinator_key_is_available(self._coordinator, key) for key in self._required_availability_keys)
+
     def _coordinator_value(self, definition, values: dict[str, Any]) -> Any:
         key = build_definition_key(definition)
         return values.get(key)
@@ -358,11 +369,19 @@ class PlumEcoventClimate(ClimateEntity):
         if mode_value is None:
             raise ValueError(f"Unsupported fan mode: {fan_mode}")
 
-        turned_on = await self._manager.write_register(_UNIT_ON_OFF_REGISTER_ADDRESS, 1)
+        turned_on = await self._async_ensure_unit_on()
+        if not turned_on:
+            _LOGGER.warning(
+                "Climate %s could not turn on ERV before changing fan mode; trying requested fan change anyway",
+                self._attr_unique_id,
+            )
+
         set_mode = await self._manager.write_register(_FAN_MODE_REGISTER_ADDRESS, mode_value)
-        if not (turned_on and set_mode):
+        if not set_mode:
             raise ValueError("Failed to write fan mode register")
-        await self._async_verify_register_value(_UNIT_ON_OFF_REGISTER_ADDRESS, 1, "fan mode")
+
+        if turned_on:
+            await self._async_verify_register_value(_UNIT_ON_OFF_REGISTER_ADDRESS, 1, "fan mode")
         await self._async_verify_register_value(_FAN_MODE_REGISTER_ADDRESS, mode_value, "fan mode")
         self._attr_fan_mode = fan_mode
 
@@ -384,6 +403,12 @@ class PlumEcoventClimate(ClimateEntity):
         target = 1 if hvac_mode == HVACMode.AUTO else 0
         success = await self._manager.write_register(_AUTO_MODE_REGISTER_ADDRESS, target)
         if not success:
+            if not turned_on:
+                _LOGGER.warning(
+                    "Climate %s could not write HVAC mode after a failed power-on step; keeping current mode",
+                    self._attr_unique_id,
+                )
+                return
             raise ValueError("Failed to write auto mode register")
         await self._async_verify_register_value(_AUTO_MODE_REGISTER_ADDRESS, target, "hvac mode")
         self._attr_hvac_mode = hvac_mode

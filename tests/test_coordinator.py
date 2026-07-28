@@ -69,3 +69,89 @@ async def test_coordinator_returns_previous_data_when_modbus_reads_fail() -> Non
     result = await PlumEcoventCoordinator._async_update_data(coordinator)
 
     assert result["DummyDefinition:1:test_sensor"] == 42
+
+
+@pytest.mark.asyncio
+async def test_coordinator_marks_register_unavailable_after_five_consecutive_failures() -> None:
+    class DummyManager:
+        def __init__(self):
+            self._calls = 0
+
+        async def read_holding_registers(self, address, count):
+            self._calls += 1
+            return None
+
+    class DummyDefinition:
+        address = 1
+        key = "test_sensor"
+        name = "Test sensor"
+
+    key = "DummyDefinition:1:test_sensor"
+    coordinator = type(
+        "DummyCoordinator",
+        (),
+        {"_key": staticmethod(PlumEcoventCoordinator._key), "_apply_filters": staticmethod(PlumEcoventCoordinator._apply_filters)},
+    )()
+    coordinator.data = {key: 42}
+    coordinator._cycle = 0
+    coordinator._logged_partial_failure = False
+    coordinator._logged_total_failure = False
+    coordinator._defs = [DummyDefinition()]
+    coordinator._manager = DummyManager()
+    coordinator._consecutive_read_failures = {}
+    coordinator._register_available = {}
+
+    for _ in range(4):
+        await PlumEcoventCoordinator._async_update_data(coordinator)
+        assert coordinator._register_available.get(key, True) is True
+
+    await PlumEcoventCoordinator._async_update_data(coordinator)
+    assert coordinator._register_available[key] is False
+    assert coordinator._consecutive_read_failures[key] == 5
+
+
+@pytest.mark.asyncio
+async def test_coordinator_recovers_unavailable_register_when_read_succeeds() -> None:
+    class DummyResponse:
+        def __init__(self, value):
+            self.registers = [value]
+
+    class DummyManager:
+        def __init__(self):
+            self._calls = 0
+
+        async def read_holding_registers(self, address, count):
+            self._calls += 1
+            if self._calls <= 5:
+                return None
+            return DummyResponse(77)
+
+    class DummyDefinition:
+        address = 1
+        key = "test_sensor"
+        name = "Test sensor"
+
+    key = "DummyDefinition:1:test_sensor"
+    coordinator = type(
+        "DummyCoordinator",
+        (),
+        {"_key": staticmethod(PlumEcoventCoordinator._key), "_apply_filters": staticmethod(PlumEcoventCoordinator._apply_filters)},
+    )()
+    coordinator.data = {key: 42}
+    coordinator._cycle = 0
+    coordinator._logged_partial_failure = False
+    coordinator._logged_total_failure = False
+    coordinator._defs = [DummyDefinition()]
+    coordinator._manager = DummyManager()
+    coordinator._consecutive_read_failures = {}
+    coordinator._register_available = {}
+
+    for _ in range(5):
+        await PlumEcoventCoordinator._async_update_data(coordinator)
+
+    assert coordinator._register_available[key] is False
+
+    result = await PlumEcoventCoordinator._async_update_data(coordinator)
+    assert coordinator._register_available[key] is True
+    assert coordinator._consecutive_read_failures[key] == 0
+    assert result[key] == 77

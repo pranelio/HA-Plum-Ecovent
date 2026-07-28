@@ -24,6 +24,7 @@ class DummyCoordinator:
         self.data = data
         self.last_update_success = True
         self.update_interval = None
+        self._register_available = {}
 
     async def async_request_refresh(self):
         return self
@@ -69,6 +70,12 @@ def test_sensor_async_update():
         loop.run_until_complete(sensor.async_update())
         assert sensor.native_value == 42
         assert sensor.available is True
+
+        coordinator._register_available[key] = False
+        assert sensor.available is False
+
+        coordinator.last_update_success = False
+        assert sensor.available is False
     finally:
         loop.close()
 
@@ -156,10 +163,15 @@ def test_other_entities():
     try:
         loop.run_until_complete(bina.async_update())
         assert bina.is_on is False or bina.is_on is True
+        assert bina.available is True
+
+        coordinator.last_update_success = False
+        assert bina.available is False
 
         loop.run_until_complete(sw.async_update())
         # update returns bool; ensure property set
         assert sw.is_on in (False, True)
+        assert sw.available is False
 
         loop.run_until_complete(sw.async_turn_on())
         expected_on = 42 | sw._definition.bitmask
@@ -170,6 +182,7 @@ def test_other_entities():
 
         loop.run_until_complete(num.async_update())
         assert isinstance(num.native_value, (int, float))
+        assert num.available is False
         loop.run_until_complete(num.async_set_native_value(5))
         assert manager.written[-1] == (num._definition.address, 5)
     finally:

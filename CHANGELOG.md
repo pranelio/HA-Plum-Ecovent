@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.3] - 2026-07-28
+### Fixed
+- Improved runtime availability handling so entities are marked unavailable after five consecutive Modbus read failures instead of indefinitely showing stale last-known values.
+- Added per-register recovery handling so unavailable entities are retried during normal polling and automatically return to available after successful reads.
+- Hardened climate fan/HVAC write flows to better tolerate transient power-on/write-path failures without raising user-facing automation-breaking exceptions.
+
 ## [0.5.2] - 2026-07-28
 ### Fixed
 - Resolved climate HVAC/preset writes so they no longer fail outright when the ERV power-on step is temporarily unavailable, preventing automation breakage during transient Modbus issues.

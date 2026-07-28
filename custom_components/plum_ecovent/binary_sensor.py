@@ -27,7 +27,7 @@ except Exception:  # Running outside Home Assistant for tests
     from typing import Any as AddEntitiesCallback  # type: ignore
 
 from .const import DOMAIN
-from .coordinator import build_definition_key
+from .coordinator import build_definition_key, coordinator_key_is_available
 from .modbus_client import ModbusClientManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -99,8 +99,15 @@ class PlumEcoventBinarySensor(CoordinatorEntity, BinarySensorEntity):
         value = None
         if self.coordinator and self.coordinator.data is not None:
             value = self.coordinator.data.get(self._key)
-        self._attr_available = value is not None
+        self._attr_available = coordinator_key_is_available(self.coordinator, self._key) and value is not None
         if value is None:
             return False
         return bool(value)
+
+    @property
+    def available(self):
+        value = None
+        if self.coordinator and self.coordinator.data is not None:
+            value = self.coordinator.data.get(self._key)
+        return coordinator_key_is_available(self.coordinator, self._key) and value is not None
 

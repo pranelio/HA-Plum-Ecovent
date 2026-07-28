@@ -31,7 +31,7 @@ except Exception:  # Running outside Home Assistant for tests
     from typing import Any as AddEntitiesCallback  # type: ignore
 
 from .const import DOMAIN
-from .coordinator import build_definition_key
+from .coordinator import build_definition_key, coordinator_is_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,6 +86,10 @@ class PlumEcoventIssueNotifyEntity(CoordinatorEntity, NotifyEntity):
     @property
     def device_info(self):
         return self._device_info
+
+    @property
+    def available(self):
+        return coordinator_is_available(self.coordinator)
 
     async def async_added_to_hass(self) -> None:
         if hasattr(super(), "async_added_to_hass"):
