@@ -189,6 +189,47 @@ async def test_async_connect_rtu_not_implemented(caplog):
     assert "Modbus RTU transport is not implemented yet" in caplog.text
 
 
+@pytest.mark.asyncio
+async def test_lost_connection_reconnects_but_explicit_close_does_not(monkeypatch):
+    """Transient loss should allow reconnect; explicit close should stay closed until reopened."""
+    mgr = ModbusClientManager(None, {CONF_HOST: "1.2.3.4", CONF_PORT: 502})
+
+    class FakeClient:
+        def __init__(self, host=None, port=None):
+            self.host = host
+            self.port = port
+            self.connect_calls = 0
+
+        async def connect(self):
+            self.connect_calls += 1
+            return True
+
+        async def close(self):
+            return True
+
+    class FakeMod:
+        AsyncModbusTcpClient = FakeClient
+        AsyncModbusSerialClient = FakeClient
+
+    import importlib
+
+    monkeypatch.setattr(importlib, "import_module", lambda name: FakeMod)
+
+    assert await mgr.async_connect() is True
+    assert mgr._client is not None
+
+    await mgr._async_mark_connection_lost()
+    assert mgr._closing is False
+    assert await mgr.async_ensure_connected(force=True) is True
+    assert mgr._client.connect_calls == 2
+
+    await mgr.async_close()
+    assert mgr._closing is True
+    assert await mgr.async_ensure_connected(force=True) is False
+
+    assert await mgr.async_reopen() is True
+
+
 def test_pymodbus_noise_filter_suppresses_expected_spam():
     """Filter should suppress known pymodbus parser noise lines only."""
     noise_filter = _PymodbusNoiseFilter()

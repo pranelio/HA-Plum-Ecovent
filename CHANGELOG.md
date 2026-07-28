@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.4] - 2026-07-28
+### Fixed
+- Fixed Modbus reconnect behavior so transient connection loss can recover automatically on the next poll instead of getting stuck behind a stale closed-client state.
+- Preserved explicit shutdown semantics so an intentional close still prevents reconnects until the client is reopened.
+- Reduced startup fragility by prewarming register metadata catalogs during module import in the executor path, avoiding event-loop-blocking YAML access during setup.
+- Added regression coverage for the reconnect lifecycle and register-loader path.
+
 ## [0.5.3] - 2026-07-28
 ### Fixed
 - Improved runtime availability handling so entities are marked unavailable after five consecutive Modbus read failures instead of indefinitely showing stale last-known values.

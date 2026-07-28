@@ -52,6 +52,37 @@ def test_sensor_unit_inherits_from_canonical_register() -> None:
     assert co2_sensor.unit_of_measurement == "ppm"
 
 
+@pytest.mark.asyncio
+async def test_async_get_registers_module_preloads_catalogs_in_executor(monkeypatch) -> None:
+    import custom_components.plum_ecovent.registers as registers_module
+    import custom_components.plum_ecovent.registers_loader as registers_loader
+
+    sys.modules.pop("custom_components.plum_ecovent.registers", None)
+    importlib.invalidate_caches()
+
+    module = importlib.import_module("custom_components.plum_ecovent.registers")
+    real_load = module._load_register_map
+
+    call_count = 0
+
+    def tracking_load() -> dict[str, object]:
+        nonlocal call_count
+        call_count += 1
+        return real_load()
+
+    monkeypatch.setattr(module, "_load_register_map", tracking_load)
+
+    class FakeHass:
+        async def async_add_executor_job(self, func, *args):
+            return func(*args)
+
+    loaded_module = await registers_loader.async_get_registers_module(FakeHass())
+
+    assert call_count == 1
+    list(loaded_module.SENSORS)
+    assert call_count == 1
+
+
 def _canonical_display_mapping_from_conventions() -> dict[str, str]:
     content = Path("docs/hvac_naming_conventions.md").read_text(encoding="utf-8")
     mapping: dict[str, str] = {}

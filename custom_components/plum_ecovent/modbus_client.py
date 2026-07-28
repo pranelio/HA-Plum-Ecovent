@@ -97,12 +97,12 @@ class ModbusClientManager:
         self._retry_counter += 1
 
     async def _async_mark_connection_lost(self) -> None:
-        """Mark current client connection as lost and close it."""
+        """Mark current client connection as lost and close it without blocking future reconnects."""
         if self._client is None:
             return
         self._connection_was_lost = True
-        await self.async_close()
-        self._client = None
+        self._closing = False
+        await self._async_close_client()
 
     async def async_ensure_connected(self, *, force: bool = False) -> bool:
         """Ensure a live client connection exists.
@@ -224,9 +224,8 @@ class ModbusClientManager:
         _LOGGER.error("Unsupported Modbus transport '%s'", self.transport)
         return None
 
-    async def async_close(self) -> None:
-        """Close the underlying client connection."""
-        self._closing = True
+    async def _async_close_client(self) -> None:
+        """Close the underlying client without changing the manager's lifecycle state."""
         if not self._client:
             return
         close = getattr(self._client, "close", None)
@@ -240,6 +239,16 @@ class ModbusClientManager:
                 _LOGGER.exception("Error closing Modbus client")
             finally:
                 self._client = None
+
+    async def async_close(self) -> None:
+        """Close the underlying client connection and prevent future reconnects until explicitly reopened."""
+        self._closing = True
+        await self._async_close_client()
+
+    async def async_reopen(self) -> bool:
+        """Allow a closed client to be reopened for a fresh connection attempt."""
+        self._closing = False
+        return await self.async_connect()
 
     async def read_holding_registers(
         self,
