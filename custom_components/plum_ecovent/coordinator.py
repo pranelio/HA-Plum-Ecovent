@@ -103,6 +103,8 @@ class PlumEcoventCoordinator(DataUpdateCoordinator):
         successful_reads = 0
         failed_reads = 0
         failed_registers: list[str] = []
+        has_previous_data = bool(results)
+
         for definition in self._defs:
             key = self._key(definition)
             skip = getattr(definition, "skip_updates", None)
@@ -111,7 +113,7 @@ class PlumEcoventCoordinator(DataUpdateCoordinator):
 
             response = await self._manager.read_holding_registers(definition.address, 1)
             if response is None or not hasattr(response, "registers"):
-                results[key] = None
+                results[key] = results.get(key)
                 failed_reads += 1
                 if len(failed_registers) < 5:
                     failed_registers.append(f"{int(definition.address)}:{getattr(definition, 'name', 'unknown')}")
@@ -129,11 +131,21 @@ class PlumEcoventCoordinator(DataUpdateCoordinator):
             successful_reads += 1
 
         if self._defs and successful_reads == 0:
-            if not self._logged_total_failure:
-                _LOGGER.error("Error fetching plum_ecovent_data data: All Modbus reads failed")
-                self._logged_total_failure = True
-            self._logged_partial_failure = False
-            raise UpdateFailed("All Modbus reads failed")
+            if not has_previous_data:
+                if not self._logged_total_failure:
+                    _LOGGER.error("Error fetching plum_ecovent_data data: All Modbus reads failed")
+                    self._logged_total_failure = True
+                self._logged_partial_failure = False
+                raise UpdateFailed("All Modbus reads failed")
+
+            if not self._logged_partial_failure:
+                _LOGGER.warning(
+                    "Coordinator lost contact with Modbus; keeping last known values for %s register(s)",
+                    len(self._defs),
+                )
+                self._logged_partial_failure = True
+            self._logged_total_failure = False
+            return results
 
         if failed_reads:
             if not self._logged_partial_failure:

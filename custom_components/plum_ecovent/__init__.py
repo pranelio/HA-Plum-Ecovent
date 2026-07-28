@@ -162,9 +162,8 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, "set_device_setting"):
         return
 
-    from .registers import device_setting_catalog
-
-    catalog = device_setting_catalog()
+    registers = await async_get_registers_module(hass)
+    catalog = registers.device_setting_catalog()
 
     async def _async_set_device_setting(call):
         entry_id = call.data.get("entry_id")

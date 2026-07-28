@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.2] - 2026-07-28
+### Fixed
+- Resolved climate HVAC/preset writes so they no longer fail outright when the ERV power-on step is temporarily unavailable, preventing automation breakage during transient Modbus issues.
+- Improved coordinator resilience so temporary Modbus read failures preserve the last known values instead of dropping entity state immediately.
+- Reduced startup fragility by making register-map access lazy and avoiding eager YAML loading during module import.
+- Added regression coverage for the climate, coordinator, and register-loading paths to protect the fix going forward.
+
 ## [0.5.1] - 2026-03-07
 ### Fixed
 - Improved climate control reliability for fan/HVAC/preset/humidity writes by waiting for coordinator refresh and verifying accepted register values after user changes.

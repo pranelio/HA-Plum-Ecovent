@@ -17,6 +17,46 @@ import yaml
 
 
 _PACKAGED_REGISTER_MAP_PATH = Path(__file__).resolve().parent / "plum_modbus_register_map.yaml"
+_DEFINITION_CACHE: dict[str, list[Any]] = {}
+
+
+class _LazyDefinitionCatalog:
+    """List-like proxy that loads register definitions lazily on first use."""
+
+    def __init__(self, platform: str) -> None:
+        self._platform = platform
+        self._items: list[Any] = []
+        self._loaded = False
+
+    def _ensure_loaded(self) -> None:
+        if self._loaded:
+            return
+        self._items = _resolve_definition_catalog(self._platform)
+        self._loaded = True
+
+    def __iter__(self):
+        self._ensure_loaded()
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        self._ensure_loaded()
+        return len(self._items)
+
+    def __getitem__(self, index):
+        self._ensure_loaded()
+        return self._items[index]
+
+    def __contains__(self, item: object) -> bool:
+        self._ensure_loaded()
+        return item in self._items
+
+    def __bool__(self) -> bool:
+        self._ensure_loaded()
+        return bool(self._items)
+
+    def __repr__(self) -> str:
+        self._ensure_loaded()
+        return repr(self._items)
 
 
 @dataclass(frozen=True)
@@ -263,12 +303,39 @@ def _build_number_def(item: dict[str, Any]) -> NumberDef:
     )
 
 
-SENSORS: List[SensorDef] = [_build_sensor_def(item) for item in _defs_for_platform("sensor")]
-BINARY_SENSORS: List[BinarySensorDef] = [
-    _build_binary_sensor_def(item) for item in _defs_for_platform("binary_sensor")
-]
-SWITCHES: List[SwitchDef] = [_build_switch_def(item) for item in _defs_for_platform("switch")]
-NUMBERS: List[NumberDef] = [_build_number_def(item) for item in _defs_for_platform("number")]
+def _resolve_definition_catalog(platform: str) -> list[Any]:
+    cached = _DEFINITION_CACHE.get(platform)
+    if cached is None:
+        if platform == "sensor":
+            cached = [_build_sensor_def(item) for item in _defs_for_platform(platform)]
+        elif platform == "binary_sensor":
+            cached = [_build_binary_sensor_def(item) for item in _defs_for_platform(platform)]
+        elif platform == "switch":
+            cached = [_build_switch_def(item) for item in _defs_for_platform(platform)]
+        elif platform == "number":
+            cached = [_build_number_def(item) for item in _defs_for_platform(platform)]
+        else:
+            cached = []
+        _DEFINITION_CACHE[platform] = cached
+    return cached
+
+
+SENSORS = _LazyDefinitionCatalog("sensor")
+BINARY_SENSORS = _LazyDefinitionCatalog("binary_sensor")
+SWITCHES = _LazyDefinitionCatalog("switch")
+NUMBERS = _LazyDefinitionCatalog("number")
+
+
+def __getattr__(name: str) -> Any:
+    if name == "SENSORS":
+        return SENSORS
+    if name == "BINARY_SENSORS":
+        return BINARY_SENSORS
+    if name == "SWITCHES":
+        return SWITCHES
+    if name == "NUMBERS":
+        return NUMBERS
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def definition_key(definition: Any) -> str:

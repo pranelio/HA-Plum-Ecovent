@@ -48,9 +48,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if "sensor" not in discovered:
         _LOGGER.warning("No discovered sensor definitions found for entry %s; no sensors will be created", entry.entry_id)
 
-    entities = [PlumEcoventSensor(manager, coordinator, entry, d, idx, device_info=device_info) for idx, d in enumerate(sensors)]
+    entities = [
+        PlumEcoventSensor(manager, coordinator, entry, definition, idx, device_info=device_info)
+        for idx, definition in enumerate(sensors)
+    ]
     entities.append(PlumEcoventRetryCounterSensor(manager, coordinator, entry, device_info=device_info))
-    async_add_entities(entities, True)
+    async_add_entities(entities, update_before_add=False)
 
 
 class PlumEcoventSensor(CoordinatorEntity, SensorEntity):
@@ -70,6 +73,7 @@ class PlumEcoventSensor(CoordinatorEntity, SensorEntity):
         self._attr_name = definition.name
         self._attr_unique_id = f"{entry.entry_id}_sensor_{definition.address}_{name_slug}_{idx}"
         self._state = None
+        self._attr_available = True
         self._device_info = device_info or {
             "identifiers": {(DOMAIN, self._entry.entry_id)},
             "name": self._entry.title,
@@ -119,6 +123,7 @@ class PlumEcoventRetryCounterSensor(CoordinatorEntity, SensorEntity):
         self._attr_name = "Communication Retries"
         self._attr_unique_id = f"{entry.entry_id}_diagnostic_comm_retries"
         self._attr_icon = "mdi:counter"
+        self._attr_available = True
         try:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
         except Exception:

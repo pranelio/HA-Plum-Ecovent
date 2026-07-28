@@ -376,7 +376,10 @@ class PlumEcoventClimate(ClimateEntity):
         if hvac_mode in (HVACMode.AUTO, HVACMode.FAN_ONLY):
             turned_on = await self._async_ensure_unit_on()
             if not turned_on:
-                raise ValueError("Failed to turn on ERV before changing HVAC mode")
+                _LOGGER.warning(
+                    "Climate %s could not turn on ERV before changing HVAC mode; trying requested mode change anyway",
+                    self._attr_unique_id,
+                )
 
         target = 1 if hvac_mode == HVACMode.AUTO else 0
         success = await self._manager.write_register(_AUTO_MODE_REGISTER_ADDRESS, target)
@@ -395,7 +398,10 @@ class PlumEcoventClimate(ClimateEntity):
         if preset_mode == PRESET_BOOST:
             turned_on = await self._async_ensure_unit_on()
             if not turned_on:
-                raise ValueError("Failed to turn on ERV before enabling boost mode")
+                _LOGGER.warning(
+                    "Climate %s could not turn on ERV before enabling boost mode; trying requested preset change anyway",
+                    self._attr_unique_id,
+                )
 
         boost_value = 1 if preset_mode == PRESET_BOOST else 0
         success = await self._manager.write_register(_BOOST_MODE_REGISTER_ADDRESS, boost_value)

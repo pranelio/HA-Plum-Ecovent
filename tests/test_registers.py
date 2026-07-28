@@ -1,6 +1,7 @@
-import sys
+import importlib
 import os
 import re
+import sys
 from pathlib import Path
 
 import yaml
@@ -9,6 +10,19 @@ import yaml
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from custom_components.plum_ecovent import registers
+
+
+def test_importing_registers_module_does_not_read_register_map_immediately(monkeypatch) -> None:
+    sys.modules.pop("custom_components.plum_ecovent.registers", None)
+
+    def fail_open(*args, **kwargs):
+        raise AssertionError("registers module should not read YAML during import")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+
+    import custom_components.plum_ecovent.registers as registers_module
+
+    importlib.reload(registers_module)
 
 
 def test_all_loaded_definitions_have_resolved_addresses() -> None:
